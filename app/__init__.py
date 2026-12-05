@@ -1,1 +1,4 @@
-"""Educational Flask package."""
+"""Educational Flask package exposing an application factory."""
+from .app import create_app
+
+__all__ = ['create_app']
