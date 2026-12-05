@@ -73,3 +73,35 @@ jobs:
           docker tag training-app:${{ github.sha }} "$image:${{ github.sha }}"
           docker push "$image:latest"
           docker push "$image:${{ github.sha }}"
+  deploy:
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, devops-vm]
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-devops-vm
+      cancel-in-progress: false
+    env:
+      VM_HOST: 192.168.77.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify Control runtime
+        working-directory: ansible
+        run: |
+          ansible-playbook --version
+          test -r "$HOME/.ssh/devops_vm"
+          test -r "$HOME/.ssh/devops_vm.pub"
+          ssh-keygen -F "$VM_HOST" -f "$HOME/.ssh/known_hosts"
+          ansible-galaxy collection install -r requirements.yml
+      - name: Deploy with Ansible
+        working-directory: ansible
+        run: ansible-playbook site.yml -e app_tag="$GITHUB_SHA"
+      - name: Check through Nginx
+        run: |
+          curl --fail --show-error --silent \
+            --connect-timeout 5 --max-time 15 \
+            "http://${VM_HOST}/health"
