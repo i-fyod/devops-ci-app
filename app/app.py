@@ -1,16 +1,22 @@
-"""Minimal Flask service for CI and container deployment exercises."""
+"""Flask service with an isolated application factory."""
 from flask import Flask, jsonify
 
-app = Flask(__name__)
+
+def create_app():
+    """Create a fresh app for production or an isolated test client."""
+    application = Flask(__name__)
+
+    @application.get('/')
+    def index():
+        """Return the complete public service contract."""
+        return jsonify(service='devops-ci-app', version='1.0.0', status='running')
+
+    @application.get('/health')
+    def health():
+        """Return the health contract used by CI and deployment checks."""
+        return jsonify(status='ok')
+
+    return application
 
 
-@app.get('/')
-def index():
-    """Identify this isolated educational service."""
-    return jsonify(service='devops-ci-app')
-
-
-@app.get('/health')
-def health():
-    """Expose the health contract checked by tests and smoke-test."""
-    return jsonify(status='ok')
+app = create_app()
