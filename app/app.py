@@ -9,7 +9,7 @@ def create_app():
     @application.get('/')
     def index():
         """Return the complete public service contract."""
-        return jsonify(service='devops-ci-app', version='1.1.0-fedorov', status='running')
+        return jsonify(service='devops-ci-app', version='1.0.0', status='running')
 
     @application.get('/health')
     def health():
