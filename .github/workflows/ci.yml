@@ -84,6 +84,7 @@ jobs:
       cancel-in-progress: false
     env:
       VM_HOST: 192.168.77.2
+      ANSIBLE_CONFIG: ${{ github.workspace }}/ansible/ansible.cfg
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -97,6 +98,8 @@ jobs:
           test -r "$HOME/.ssh/devops_vm.pub"
           ssh-keygen -F "$VM_HOST" -f "$HOME/.ssh/known_hosts"
           ansible-galaxy collection install -r requirements.yml
+          ansible-inventory --list | python -c \
+            'import json,sys; assert json.load(sys.stdin)["vm"]["hosts"] == ["devops-vm"]'
       - name: Deploy with Ansible
         working-directory: ansible
         run: ansible-playbook site.yml -e app_tag="$GITHUB_SHA"
@@ -105,3 +108,11 @@ jobs:
           curl --fail --show-error --silent \
             --connect-timeout 5 --max-time 15 \
             "http://${VM_HOST}/health"
+      - name: Verify deployed image SHA
+        run: |
+          actual=$(ssh -o BatchMode=yes -o IdentitiesOnly=yes \
+            -i "$HOME/.ssh/devops_vm" "devops@$VM_HOST" \
+            "docker inspect -f '{{.Config.Image}}' devops-ci-app")
+          expected="ghcr.io/i-fyod/devops-ci-app:$GITHUB_SHA"
+          printf 'Expected: %s\nActual:   %s\n' "$expected" "$actual"
+          test "$actual" = "$expected"
