@@ -1,0 +1,60 @@
+name: Practice 10 — GHCR permission experiment
+on:
+  push:
+    branches: [lab/pr10-permissions-20261206]
+    paths: [.github/workflows/pr10-permissions.yml]
+permissions:
+  contents: read
+env:
+  IMAGE: ghcr.io/i-fyod/devops-ci-app
+  SOURCE_SHA: '9719893280505ddafd61e3ddd22b2cd9a4a98a10'
+jobs:
+  denied:
+    name: Publish with packages read (expected failure)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Pull verified application
+        run: docker pull "$IMAGE:$SOURCE_SHA"
+      - name: Check application before publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name smoke -p 127.0.0.1:18080:5000 "$IMAGE:$SOURCE_SHA"
+          trap 'docker logs smoke; docker rm -f smoke' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 --max-time 30 \
+            --fail --silent --show-error http://127.0.0.1:18080/health > health.json
+          python -c 'import json; assert json.load(open("health.json")) == {"status":"ok"}'
+      - name: Authenticate read-only token
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push must be rejected without packages write
+        run: |
+          docker tag "$IMAGE:$SOURCE_SHA" "$IMAGE:pr10-permissions-$GITHUB_SHA"
+          docker push "$IMAGE:pr10-permissions-$GITHUB_SHA"
+  restored:
+    name: Publish with packages write
+    needs: denied
+    if: always() && needs.denied.result == 'failure'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Pull the same verified application
+        run: docker pull "$IMAGE:$SOURCE_SHA"
+      - name: Authenticate write-enabled token
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish identical image with restored permission
+        run: |
+          docker tag "$IMAGE:$SOURCE_SHA" "$IMAGE:pr10-permissions-$GITHUB_SHA"
+          docker push "$IMAGE:pr10-permissions-$GITHUB_SHA"
